@@ -140,4 +140,6 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+await IdentitySeeder.SeedAsync(app.Services);
+
 app.Run();
