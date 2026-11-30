@@ -26,6 +26,12 @@ services:
       S3__SecretKey: "${MINIO_ROOT_PASSWORD}"
       S3__UseSSL: "false"
 
+      Jwt__Issuer: ${JWT_ISSUER}
+      Jwt__Audience: ${JWT_AUDIENCE}
+      Jwt__SecretKey: ${JWT_SECRET_KEY}
+      Jwt__AccessTokenExpirationMinutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES}
+      Jwt__RefreshTokenExpirationDays: ${JWT_REFRESH_TOKEN_EXPIRATION_DAYS}
+
     depends_on:
       postgres:
         condition: service_healthy
