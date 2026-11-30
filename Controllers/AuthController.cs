@@ -76,4 +76,21 @@ public class AuthController : ControllerBase
             last_login = user.LastLogin
         });
     }
+
+    // GET /api/auth/refresh
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
+    {
+        var result = await _authService.RefreshAsync(request.RefreshToken);
+
+        if (result is null)
+        {
+            return Unauthorized(new
+            {
+                message = "Refresh Token недействителен, просрочен или отозван."
+            });
+        }
+
+        return Ok(result);
+    }
 }

@@ -67,4 +67,98 @@ public class AuthService
             RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt
         };
     }
+
+    public async Task<AuthResponse?> RefreshAsync(string refreshTokenValue)
+    {
+        if (string.IsNullOrWhiteSpace(refreshTokenValue))
+            return null;
+
+        var now = DateTime.UtcNow;
+        var tokenHash = TokenService.HashRefreshToken(refreshTokenValue);
+
+        var storedToken = await _dbContext.RefreshTokens
+            .Include(rt => rt.User)
+            .SingleOrDefaultAsync(rt => rt.TokenHash == tokenHash);
+
+        if (storedToken is null)
+            return null;
+
+        // Обнаружено повторное использование отозванного токена.
+        // Отзываем все ещё активные Refresh Tokens этого пользователя.
+        if (storedToken.IsRevoked)
+        {
+            var activeTokens = await _dbContext.RefreshTokens
+                .Where(rt =>
+                    rt.UserId == storedToken.UserId &&
+                    rt.RevokedAt == null &&
+                    rt.ExpiresAt > now)
+                .ToListAsync();
+
+            foreach (var token in activeTokens)
+                token.RevokedAt = now;
+
+            await _dbContext.SaveChangesAsync();
+
+            return null;
+        }
+
+        // Просроченный токен или неактивный пользователь.
+        if (storedToken.IsExpired || !storedToken.User.IsActive)
+        {
+            if (!storedToken.IsRevoked)
+            {
+                storedToken.RevokedAt = now;
+                await _dbContext.SaveChangesAsync();
+            }
+
+            return null;
+        }
+
+        // Создаём новую пару токенов.
+        var tokens = await _tokenService.GenerateTokensAsync(storedToken.User);
+
+        // Отзываем старый Refresh Token и связываем его с новым.
+        storedToken.RevokedAt = now;
+        storedToken.ReplacedByTokenHash = tokens.RefreshTokenHash;
+
+        // Сохраняем новый Refresh Token.
+        var newRefreshToken = new RefreshToken
+        {
+            UserId = storedToken.UserId,
+            TokenHash = tokens.RefreshTokenHash,
+            CreatedAt = now,
+            ExpiresAt = tokens.RefreshTokenExpiresAt
+        };
+
+        _dbContext.RefreshTokens.Add(newRefreshToken);
+
+        await _dbContext.SaveChangesAsync();
+
+        return new AuthResponse
+        {
+            AccessToken = tokens.AccessToken,
+            RefreshToken = tokens.RefreshToken,
+            TokenType = "Bearer",
+            AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
+            RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt
+        };
+    }
+
+    public async Task LogoutAsync(string refreshTokenValue)
+    {
+        if (string.IsNullOrWhiteSpace(refreshTokenValue))
+            return;
+
+        var tokenHash = TokenService.HashRefreshToken(refreshTokenValue);
+
+        var storedToken = await _dbContext.RefreshTokens
+            .SingleOrDefaultAsync(rt => rt.TokenHash == tokenHash);
+
+        if (storedToken is null || storedToken.IsRevoked)
+            return;
+
+        storedToken.RevokedAt = DateTime.UtcNow;
+
+        await _dbContext.SaveChangesAsync();
+    }
 }
