@@ -1,3 +1,4 @@
+using Engineering_backend.Models.Admins;
 using Engineering_backend.Models.Auth;
 using Engineering_backend.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +23,7 @@ public class AuthController : ControllerBase
         _userManager = userManager;
     }
 
+
     // POST /api/auth/login
     [HttpPost("login")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
@@ -40,6 +42,27 @@ public class AuthController : ControllerBase
 
         return Ok(result);
     }
+
+
+    // POST /api/auth/magic-login
+    [AllowAnonymous]
+    [HttpPost("magic-login")]
+    public async Task<IActionResult> MagicLogin(
+    [FromBody] AdminMagicLoginRequest request)
+    {
+        var result = await _authService.MagicLoginAsync(request.Token);
+
+        if (result is null)
+        {
+            return Unauthorized(new
+            {
+                message = "Ссылка недействительна, просрочена или уже использована."
+            });
+        }
+
+        return Ok(result);
+    }
+
 
     // GET /api/auth/me
     [Authorize]
@@ -77,6 +100,7 @@ public class AuthController : ControllerBase
         });
     }
 
+
     // GET /api/auth/refresh
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
@@ -93,6 +117,7 @@ public class AuthController : ControllerBase
 
         return Ok(result);
     }
+
 
     // GET /api/auth/refresh
     [HttpPost("logout")]

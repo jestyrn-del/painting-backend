@@ -10,8 +10,7 @@ public class MagicLinkService
 {
     private readonly ApplicationDbContext _dbContext;
 
-    private static readonly TimeSpan LinkLifetime =
-        TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(15);
 
     public MagicLinkService(ApplicationDbContext dbContext)
     {

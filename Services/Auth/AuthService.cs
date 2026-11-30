@@ -8,6 +8,7 @@ namespace Engineering_backend.Services.Auth;
 
 public class AuthService
 {
+    private readonly MagicLinkService _magicLinkService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly TokenService _tokenService;
@@ -17,12 +18,14 @@ public class AuthService
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         TokenService tokenService,
-        ApplicationDbContext dbContext)
+        ApplicationDbContext dbContext,
+        MagicLinkService magicLinkService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
         _dbContext = dbContext;
+        _magicLinkService = magicLinkService;
     }
 
     public async Task<AuthResponse?> LoginAsync(LoginRequest request)
@@ -42,6 +45,52 @@ public class AuthService
         if (!passwordResult.Succeeded)
             return null;
 
+        var tokens = await _tokenService.GenerateTokensAsync(user);
+
+        var refreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = tokens.RefreshTokenHash,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = tokens.RefreshTokenExpiresAt
+        };
+
+        user.LastLogin = DateTime.UtcNow;
+
+        _dbContext.RefreshTokens.Add(refreshToken);
+
+        await _dbContext.SaveChangesAsync();
+
+        return new AuthResponse
+        {
+            AccessToken = tokens.AccessToken,
+            RefreshToken = tokens.RefreshToken,
+            TokenType = "Bearer",
+            AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
+            RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt
+        };
+    }
+
+    public async Task<AuthResponse?> MagicLoginAsync(string token)
+    {
+        // Проверяем и погашаем одноразовую ссылку.
+        var user = await _magicLinkService.ConsumeAsync(token);
+
+        if (user is null)
+            return null;
+
+        var isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
+        var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
+
+        if (!isAdmin && !isSuperAdmin)
+            return null;
+
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+        }
+
+        // Генерируем новую пару JWT-токенов.
         var tokens = await _tokenService.GenerateTokensAsync(user);
 
         var refreshToken = new RefreshToken
