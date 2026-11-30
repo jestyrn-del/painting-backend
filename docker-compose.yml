@@ -1,0 +1,104 @@
+
+services:
+
+  # ASP.NET Core API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: engineering_api
+
+    restart: unless-stopped
+
+    ports:
+      - "8080:8080"
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+
+      S3__ServiceUrl: "http://minio:9000"
+      S3__BucketName: "${MINIO_BUCKET}"
+      S3__AccessKey: "${MINIO_ROOT_USER}"
+      S3__SecretKey: "${MINIO_ROOT_PASSWORD}"
+      S3__UseSSL: "false"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+    networks:
+      - backend_network
+
+
+  # PostgreSQL
+  postgres:
+    image: postgres:17-alpine
+
+    container_name: engineering_postgres
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - backend_network
+
+
+  # MinIO (S3-compatible storage)
+  minio:
+    image: pgsty/silo:latest
+
+    container_name: engineering_minio
+
+    restart: unless-stopped
+
+    command: server /data --console-address ":9001"
+
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+
+    volumes:
+      - minio_data:/data
+
+    networks:
+      - backend_network
+
+
+# Постоянное хранилище
+volumes:
+  postgres_data:
+  minio_data:
+
+
+# Внутренняя сеть
+networks:
+  backend_network:
+    driver: bridge
