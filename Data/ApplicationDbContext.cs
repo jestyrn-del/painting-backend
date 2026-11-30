@@ -7,6 +7,7 @@ namespace Engineering_backend.Data;
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<AdminLoginLink> AdminLoginLinks => Set<AdminLoginLink>();
 
     public ApplicationDbContext(
         DbContextOptions<ApplicationDbContext> options) : base(options)
@@ -65,6 +66,42 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
                 .WithMany()
                 .HasForeignKey(rt => rt.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ADMIN LINKS
+        builder.Entity<AdminLoginLink>(entity =>
+        {
+            entity.HasKey(link => link.Id);
+
+            entity.Property(link => link.TokenHash)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            entity.Property(link => link.CreatedAt)
+                .IsRequired();
+
+            entity.Property(link => link.ExpiresAt)
+                .IsRequired();
+
+            // Один хеш токена не может принадлежать нескольким ссылкам.
+            entity.HasIndex(link => link.TokenHash)
+                .IsUnique();
+
+            entity.HasIndex(link => link.UserId);
+            entity.HasIndex(link => link.CreatedByUserId);
+            entity.HasIndex(link => link.ExpiresAt);
+
+            // Получатель ссылки.
+            entity.HasOne(link => link.User)
+                .WithMany()
+                .HasForeignKey(link => link.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Администратор, создавший ссылку.
+            entity.HasOne(link => link.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(link => link.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
