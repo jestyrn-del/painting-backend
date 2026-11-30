@@ -1,5 +1,4 @@
-
-using System.Text;
+using Engineering_backend.Services.Auth;
 using Engineering_backend.Configuration;
 using Engineering_backend.Data;
 using Engineering_backend.Models.Entities;
@@ -8,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -83,6 +83,10 @@ if (secretKey.Length < 32)
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection(JwtOptions.SectionName)
 );
+
+
+// TOKEN SERVICES
+builder.Services.AddScoped<TokenService>();
 
 
 // AUTHENTICATION
