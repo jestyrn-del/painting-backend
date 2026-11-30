@@ -93,4 +93,16 @@ public class AuthController : ControllerBase
 
         return Ok(result);
     }
+
+    // GET /api/auth/refresh
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout([FromBody] RefreshRequest request)
+    {
+        await _authService.LogoutAsync(request.RefreshToken);
+
+        return Ok(new
+        {
+            message = "Выход выполнен успешно."
+        });
+    }
 }
