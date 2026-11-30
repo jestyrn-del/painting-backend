@@ -1,14 +1,17 @@
+
+using System.Text;
+using Engineering_backend.Configuration;
 using Engineering_backend.Data;
 using Engineering_backend.Models.Entities;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-
-// ========================================
 // DATABASE
-// ========================================
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
@@ -18,37 +21,25 @@ var connectionString = builder.Configuration
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(
         connectionString,
-        npgsqlOptions =>
-        {
-            npgsqlOptions.EnableRetryOnFailure();
-        }
+        npgsqlOptions => npgsqlOptions.EnableRetryOnFailure()
     )
 );
 
-
-// ========================================
 // DATA PROTECTION
-// ========================================
 builder.Services.AddDataProtection();
 
-
-// ========================================
 // IDENTITY
-// ========================================
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
     {
-        // Email
         options.User.RequireUniqueEmail = true;
 
-        // Password
         options.Password.RequiredLength = 8;
         options.Password.RequireDigit = true;
         options.Password.RequireUppercase = true;
         options.Password.RequireLowercase = true;
         options.Password.RequireNonAlphanumeric = false;
 
-        // Lockout
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan =
             TimeSpan.FromMinutes(15);
@@ -59,30 +50,82 @@ builder.Services
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+// JWT OPTIONS
+var jwtOptions = builder.Configuration
+    .GetSection(JwtOptions.SectionName)
+    .Get<JwtOptions>()
+    ?? throw new InvalidOperationException(
+        "JWT configuration is missing."
+    );
 
-// ========================================
+if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) ||
+    string.IsNullOrWhiteSpace(jwtOptions.Audience) ||
+    string.IsNullOrWhiteSpace(jwtOptions.SecretKey))
+{
+    throw new InvalidOperationException(
+        "JWT configuration contains empty required values."
+    );
+}
+
+var secretKey = Encoding.UTF8.GetBytes(jwtOptions.SecretKey);
+
+if (secretKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "JWT secret key must contain at least 32 bytes."
+    );
+}
+
+builder.Services.Configure<JwtOptions>(
+    builder.Configuration.GetSection(JwtOptions.SectionName)
+);
+
+// AUTHENTICATION
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+
+        options.DefaultChallengeScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+
+            ValidateLifetime = true,
+
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(secretKey),
+
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+
 // AUTHORIZATION
-// ========================================
 builder.Services.AddAuthorization();
 
-
-// ========================================
 // CONTROLLERS & OPENAPI
-// ========================================
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-
-// ========================================
-// HTTP PIPELINE
-// ========================================
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
+
 app.Run();
