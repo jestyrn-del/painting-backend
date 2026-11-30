@@ -11,6 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+
 // DATABASE
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection")
@@ -25,8 +26,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     )
 );
 
+
 // DATA PROTECTION
 builder.Services.AddDataProtection();
+
 
 // IDENTITY
 builder.Services
@@ -49,6 +52,7 @@ builder.Services
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager()
     .AddDefaultTokenProviders();
+
 
 // JWT OPTIONS
 var jwtOptions = builder.Configuration
@@ -80,6 +84,7 @@ builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection(JwtOptions.SectionName)
 );
 
+
 // AUTHENTICATION
 builder.Services
     .AddAuthentication(options =>
@@ -109,8 +114,10 @@ builder.Services
         };
     });
 
+
 // AUTHORIZATION
 builder.Services.AddAuthorization();
+
 
 // CONTROLLERS & OPENAPI
 builder.Services.AddControllers();
