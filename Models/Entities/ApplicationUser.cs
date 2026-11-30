@@ -1,0 +1,18 @@
+using Microsoft.AspNetCore.Identity;
+
+namespace Engineering_backend.Models.Entities;
+
+public class ApplicationUser : IdentityUser<Guid>
+{
+    // Имя пользователя
+    public override string? UserName { get; set; }
+
+    // Активность аккаунта
+    public bool IsActive { get; set; } = true;
+
+    // Дата создания аккаунта
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Последняя авторизация
+    public DateTime? LastLogin { get; set; }
+}
