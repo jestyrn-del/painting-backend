@@ -87,6 +87,7 @@ builder.Services.Configure<JwtOptions>(
 
 // TOKEN SERVICES
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<AuthService>();
 
 
 // AUTHENTICATION
