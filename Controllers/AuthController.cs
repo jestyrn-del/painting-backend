@@ -101,7 +101,7 @@ public class AuthController : ControllerBase
     }
 
 
-    // GET /api/auth/refresh
+    // POST /api/auth/refresh
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
     {
@@ -119,7 +119,7 @@ public class AuthController : ControllerBase
     }
 
 
-    // GET /api/auth/refresh
+    // POST /api/auth/logout
     [HttpPost("logout")]
     public async Task<IActionResult> Logout([FromBody] RefreshRequest request)
     {
