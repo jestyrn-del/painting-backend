@@ -1,5 +1,7 @@
 using Engineering_backend.Models.Admins;
 using Engineering_backend.Models.Entities;
+using Engineering_backend.Services.Auth;
+using Engineering_backend.Services.Email;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -12,11 +14,22 @@ namespace Engineering_backend.Controllers;
 public class AdminsController : ControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly MagicLinkService _magicLinkService;
+    private readonly IEmailService _emailService;
+    private readonly IConfiguration _configuration;
 
-    public AdminsController(UserManager<ApplicationUser> userManager)
+    public AdminsController(
+        UserManager<ApplicationUser> userManager,
+        MagicLinkService magicLinkService,
+        IEmailService emailService,
+        IConfiguration configuration)
     {
         _userManager = userManager;
+        _magicLinkService = magicLinkService;
+        _emailService = emailService;
+        _configuration = configuration;
     }
+
 
     // GET: api/users
     [HttpGet]
@@ -50,5 +63,192 @@ public class AdminsController : ControllerBase
         }
 
         return Ok(response);
+    }
+
+
+    // POST: api/users
+    [HttpPost]
+    public async Task<IActionResult> CreateAdmin(
+        [FromBody] CreateAdminRequest request,
+        CancellationToken cancellationToken)
+    {
+        var email = request.Email.Trim();
+
+        // Проверяем, существует ли пользователь с таким email.
+        var existingUser = await _userManager.FindByEmailAsync(email);
+
+        if (existingUser is not null)
+        {
+            return Conflict(new
+            {
+                message = "Пользователь с таким email уже существует."
+            });
+        }
+
+        // Создаём администратора без пароля.
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            UserName = email,
+            EmailConfirmed = false,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var createResult = await _userManager.CreateAsync(user);
+
+        if (!createResult.Succeeded)
+        {
+            return BadRequest(new
+            {
+                message = "Не удалось создать администратора.",
+                errors = createResult.Errors.Select(error => error.Description)
+            });
+        }
+
+        // Назначаем роль Admin.
+        var roleResult = await _userManager.AddToRoleAsync(user, "Admin");
+
+        if (!roleResult.Succeeded)
+        {
+            await _userManager.DeleteAsync(user);
+
+            return BadRequest(new
+            {
+                message = "Не удалось назначить роль администратора.",
+                errors = roleResult.Errors.Select(error => error.Description)
+            });
+        }
+
+        // Создаём одноразовую ссылку.
+        var token = await _magicLinkService.CreateAsync(
+            user,
+            Guid.Parse(_userManager.GetUserId(User)!));
+
+        var baseUrl = _configuration["Frontend:BaseUrl"]?.TrimEnd('/');
+
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return StatusCode(500, new
+            {
+                message = "Не настроен адрес frontend."
+            });
+        }
+
+        var loginUrl =
+            $"{baseUrl}/admin/login?token={Uri.EscapeDataString(token)}";
+
+        try
+        {
+            await _emailService.SendAdminLoginLinkAsync(
+                email,
+                loginUrl,
+                cancellationToken);
+        }
+        catch (Exception)
+        {
+            return StatusCode(502, new
+            {
+                message = "Администратор создан, но отправить письмо не удалось."
+            });
+        }
+
+        return CreatedAtAction(
+            nameof(GetAdmins),
+            new
+            {
+                userId = user.Id
+            },
+            new
+            {
+                message = "Администратор создан. Ссылка для входа отправлена на email.",
+                userId = user.Id,
+                email = user.Email
+            });
+    }
+
+
+    // POST: api/users/{user_id}/resend-invitation
+    [HttpPost("{userId:guid}/resend-invitation")]
+    public async Task<IActionResult> ResendInvitation(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null)
+        {
+            return NotFound(new
+            {
+                message = "Администратор не найден."
+            });
+        }
+
+        var isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
+        var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
+
+        if (!isAdmin && !isSuperAdmin)
+        {
+            return BadRequest(new
+            {
+                message = "Пользователь не является администратором."
+            });
+        }
+
+        if (!user.IsActive)
+        {
+            return BadRequest(new
+            {
+                message = "Нельзя отправить приглашение неактивному администратору."
+            });
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return BadRequest(new
+            {
+                message = "Email уже подтверждён. Повторное приглашение не требуется."
+            });
+        }
+
+        var token = await _magicLinkService.CreateAsync(
+            user,
+            Guid.Parse(_userManager.GetUserId(User)!));
+
+        var baseUrl = _configuration["Frontend:BaseUrl"]?.TrimEnd('/');
+
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return StatusCode(500, new
+            {
+                message = "Не настроен адрес frontend."
+            });
+        }
+
+        var loginUrl =
+            $"{baseUrl}/admin/login?token={Uri.EscapeDataString(token)}";
+
+        try
+        {
+            await _emailService.SendAdminLoginLinkAsync(
+                user.Email!,
+                loginUrl,
+                cancellationToken);
+        }
+        catch (Exception)
+        {
+            return StatusCode(502, new
+            {
+                message = "Не удалось отправить письмо с приглашением."
+            });
+        }
+
+        return Ok(new
+        {
+            message = "Новое приглашение отправлено.",
+            userId = user.Id,
+            email = user.Email
+        });
     }
 }
