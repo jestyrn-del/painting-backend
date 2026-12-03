@@ -1,4 +1,3 @@
-
 namespace Engineering_backend.Configuration;
 
 public class JwtOptions
