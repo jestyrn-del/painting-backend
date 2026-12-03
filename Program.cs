@@ -106,13 +106,12 @@ builder.Services.Configure<JwtOptions>(
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<MagicLinkService>();
 builder.Services.AddScoped<AuthService>();
-builder.Services.AddScoped<IEmailService, DevelopmentEmailService>();
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<RequestService>();
 
 
 // EMAIL SERVICES
-builder.Services.AddScoped<IEmailService, DevelopmentEmailService>();
+builder.Services.AddScoped<DevelopmentEmailService>();
 
 
 // AUTHENTICATION

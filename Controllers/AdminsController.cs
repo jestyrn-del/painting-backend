@@ -15,13 +15,13 @@ public class AdminsController : ControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly MagicLinkService _magicLinkService;
-    private readonly IEmailService _emailService;
+    private readonly DevelopmentEmailService _emailService;
     private readonly IConfiguration _configuration;
 
     public AdminsController(
         UserManager<ApplicationUser> userManager,
         MagicLinkService magicLinkService,
-        IEmailService emailService,
+        DevelopmentEmailService emailService,
         IConfiguration configuration)
     {
         _userManager = userManager;
