@@ -2,11 +2,15 @@
 using Engineering_backend.Models.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using System.Reflection.Emit;
 
 namespace Engineering_backend.Data;
 
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
+    // NOTIFY
+    public DbSet<EmailNotificationSettings> EmailNotificationSettings => Set<EmailNotificationSettings>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AdminLoginLink> AdminLoginLinks => Set<AdminLoginLink>();
 
@@ -27,6 +31,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // NOTIFY
+        builder.Entity<EmailNotificationSettings>(entity =>
+        {
+            entity.ToTable("EmailNotificationSettings");
+
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.RecipientEmail)
+                .HasMaxLength(254);
+
+            entity.Property(x => x.UpdatedAt)
+                .IsRequired();
+        });
 
         // USERS
         builder.Entity<ApplicationUser>(entity =>

@@ -254,6 +254,26 @@ namespace Engineering_backend.Migrations
                     b.ToTable("CalculationRequests", (string)null);
                 });
 
+            modelBuilder.Entity("Engineering_backend.Models.Entities.EmailNotificationSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("RecipientEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EmailNotificationSettings", (string)null);
+                });
+
             modelBuilder.Entity("Engineering_backend.Models.Entities.ProductionVisitRequest", b =>
                 {
                     b.Property<Guid>("RequestId")

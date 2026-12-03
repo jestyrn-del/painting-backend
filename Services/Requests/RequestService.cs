@@ -100,6 +100,45 @@ public class RequestService
         );
     }
 
+
+    private const long MaxFileSize = 20 * 1024 * 1024; // 20 MB
+
+    private static readonly HashSet<string> AllowedExtensions =
+    [
+        ".dwg",
+    ".pdf",
+    ".jpg",
+    ".jpeg",
+    ".png"
+    ];
+
+    private static void ValidateFiles(List<IFormFile>? files)
+    {
+        if (files is null)
+            return;
+
+        foreach (var file in files)
+        {
+            if (file.Length == 0)
+                throw new ArgumentException(
+                    $"Файл {file.FileName} пуст."
+                );
+
+            if (file.Length > MaxFileSize)
+                throw new ArgumentException(
+                    $"Файл {file.FileName} превышает допустимый размер 20 МБ."
+                );
+
+            var extension = Path.GetExtension(file.FileName);
+
+            if (!AllowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException(
+                    $"Формат файла {file.FileName} не поддерживается."
+                );
+        }
+    }
+
+
     private async Task<Guid> SaveRequestAsync(
         ApplicationRequest request,
         List<IFormFile>? files,
@@ -107,6 +146,8 @@ public class RequestService
     )
     {
         var uploadedKeys = new List<string>();
+
+        ValidateFiles(files);
 
         try
         {
