@@ -65,6 +65,66 @@ namespace Engineering_backend.Migrations
                     b.ToTable("AdminLoginLinks");
                 });
 
+            modelBuilder.Entity("Engineering_backend.Models.Entities.ApplicationRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AdvertisingConsent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("FormType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<bool>("PrivacyConsent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("New");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FormType");
+
+                    b.HasIndex("Phone");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("Requests", (string)null);
+                });
+
             modelBuilder.Entity("Engineering_backend.Models.Entities.ApplicationRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -176,6 +236,46 @@ namespace Engineering_backend.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Engineering_backend.Models.Entities.CalculationRequest", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Direction")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("EquipmentType")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("RequestId");
+
+                    b.ToTable("CalculationRequests", (string)null);
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.ProductionVisitRequest", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("VisitDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VisitTime")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("morning");
+
+                    b.HasKey("RequestId");
+
+                    b.HasIndex("VisitDate");
+
+                    b.ToTable("ProductionVisitRequests", (string)null);
+                });
+
             modelBuilder.Entity("Engineering_backend.Models.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -211,6 +311,56 @@ namespace Engineering_backend.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens");
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.RequestFile", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RequestId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("RequestFiles", (string)null);
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("Files", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -335,6 +485,28 @@ namespace Engineering_backend.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Engineering_backend.Models.Entities.CalculationRequest", b =>
+                {
+                    b.HasOne("Engineering_backend.Models.Entities.ApplicationRequest", "Request")
+                        .WithOne("CalculationDetails")
+                        .HasForeignKey("Engineering_backend.Models.Entities.CalculationRequest", "RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.ProductionVisitRequest", b =>
+                {
+                    b.HasOne("Engineering_backend.Models.Entities.ApplicationRequest", "Request")
+                        .WithOne("ProductionVisitDetails")
+                        .HasForeignKey("Engineering_backend.Models.Entities.ProductionVisitRequest", "RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+                });
+
             modelBuilder.Entity("Engineering_backend.Models.Entities.RefreshToken", b =>
                 {
                     b.HasOne("Engineering_backend.Models.Entities.ApplicationUser", "User")
@@ -344,6 +516,25 @@ namespace Engineering_backend.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.RequestFile", b =>
+                {
+                    b.HasOne("Engineering_backend.Models.Entities.StoredFile", "File")
+                        .WithMany("RequestFiles")
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Engineering_backend.Models.Entities.ApplicationRequest", "Request")
+                        .WithMany("RequestFiles")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("File");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -395,6 +586,20 @@ namespace Engineering_backend.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.ApplicationRequest", b =>
+                {
+                    b.Navigation("CalculationDetails");
+
+                    b.Navigation("ProductionVisitDetails");
+
+                    b.Navigation("RequestFiles");
+                });
+
+            modelBuilder.Entity("Engineering_backend.Models.Entities.StoredFile", b =>
+                {
+                    b.Navigation("RequestFiles");
                 });
 #pragma warning restore 612, 618
         }
