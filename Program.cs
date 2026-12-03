@@ -1,5 +1,7 @@
 using Engineering_backend.Services.Auth;
 using Engineering_backend.Services.Email;
+using Engineering_backend.Services.Storage;
+using Engineering_backend.Services.Requests;
 using Engineering_backend.Configuration;
 using Engineering_backend.Data;
 using Engineering_backend.Models.Entities;
@@ -90,6 +92,9 @@ builder.Services.Configure<JwtOptions>(
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<MagicLinkService>();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<IEmailService, DevelopmentEmailService>();
+builder.Services.AddScoped<FileStorageService>();
+builder.Services.AddScoped<RequestService>();
 
 
 // EMAIL SERVICES
