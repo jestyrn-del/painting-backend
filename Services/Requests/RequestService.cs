@@ -232,7 +232,7 @@ public class RequestService
         try
         {
             var settings = await _dbContext.EmailNotificationSettings
-                .FirstOrDefaultAsync(cancellationToken);
+                .FirstOrDefaultAsync(x => x.Id == 1, cancellationToken);
 
             var recipient = settings?.RecipientEmail;
 
