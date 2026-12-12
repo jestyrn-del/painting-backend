@@ -36,6 +36,12 @@ public class RequestsAdminController : ControllerBase
                 x.Name,
                 x.Phone,
                 x.Email,
+                x.Comment,
+                Calculation = x.CalculationDetails == null ? null : new
+                {
+                    x.CalculationDetails.Direction,
+                    x.CalculationDetails.EquipmentType
+                },
                 x.Status,
                 x.CreatedAt
             })
