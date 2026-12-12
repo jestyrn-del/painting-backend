@@ -94,6 +94,12 @@ namespace Engineering_backend.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<DateTime?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("NotifyAfter")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -101,6 +107,9 @@ namespace Engineering_backend.Migrations
 
                     b.Property<bool>("PrivacyConsent")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("Reply")
+                        .HasColumnType("text");
 
                     b.Property<string>("Status")
                         .IsRequired()

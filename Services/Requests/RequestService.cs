@@ -2,8 +2,6 @@
 using Engineering_backend.Models.DTOs.Requests;
 using Engineering_backend.Models.Entities;
 using Engineering_backend.Services.Storage;
-using Engineering_backend.Services.Email;
-using Microsoft.EntityFrameworkCore;
 
 namespace Engineering_backend.Services.Requests;
 
@@ -13,18 +11,15 @@ public class RequestService
     private readonly FileStorageService _fileStorageService;
     private readonly ILogger<RequestService> _logger;
 
-    private readonly DevelopmentEmailService _emailService;
 
     public RequestService(
         ApplicationDbContext dbContext,
         FileStorageService fileStorageService,
-        DevelopmentEmailService emailService,
         ILogger<RequestService> logger
     )
     {
         _dbContext = dbContext;
         _fileStorageService = fileStorageService;
-        _emailService = emailService;
         _logger = logger;
     }
 
@@ -185,6 +180,7 @@ public class RequestService
                 }
             }
 
+            request.NotifyAfter = DateTime.UtcNow;
             _dbContext.Requests.Add(request);
 
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -195,7 +191,6 @@ public class RequestService
                 request.FormType
             );
 
-            await NotifyAboutNewRequestAsync(request, cancellationToken);
 
             return request.Id;
         }
@@ -224,45 +219,4 @@ public class RequestService
         }
     }
 
-    private async Task NotifyAboutNewRequestAsync(
-    ApplicationRequest request,
-    CancellationToken cancellationToken
-)
-    {
-        try
-        {
-            var settings = await _dbContext.EmailNotificationSettings
-                .FirstOrDefaultAsync(x => x.Id == 1, cancellationToken);
-
-            var recipient = settings?.RecipientEmail;
-
-            if (string.IsNullOrWhiteSpace(recipient))
-            {
-                _logger.LogInformation(
-                    "Email notification skipped: recipient is not configured."
-                );
-
-                return;
-            }
-
-            await _emailService.SendNewRequestNotificationAsync(
-                recipient,
-                request.Id,
-                request.FormType,
-                request.Name,
-                request.Phone,
-                request.Email,
-                request.Comment,
-                cancellationToken
-            );
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(
-                exception,
-                "Failed to send notification for request {RequestId}.",
-                request.Id
-            );
-        }
-    }
 }

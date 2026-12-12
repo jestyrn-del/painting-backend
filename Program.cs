@@ -112,6 +112,8 @@ builder.Services.AddScoped<RequestService>();
 
 // EMAIL SERVICES
 builder.Services.AddScoped<DevelopmentEmailService>();
+builder.Services.AddScoped<RequestMail>();
+builder.Services.AddHostedService<NotificationWorker>();
 
 
 // AUTHENTICATION
@@ -163,6 +165,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+if (app.Configuration.GetValue<bool>("ApplyMigrations"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
+}
 
 await IdentitySeeder.SeedAsync(app.Services);
 

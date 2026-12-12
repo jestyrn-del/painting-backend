@@ -29,6 +29,9 @@ public class ApplicationRequest
 
     // Статус заявки
     public string Status { get; set; } = "New";
+    public string? Reply { get; set; }
+    public DateTime? NotifyAfter { get; set; }
+    public DateTime? NotifiedAt { get; set; }
 
     // Даты
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

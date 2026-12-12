@@ -6,11 +6,19 @@ namespace Engineering_backend.Services.Storage;
 
 public class FileStorageService
 {
-    private readonly IAmazonS3 _s3Client;
-    private readonly string _bucketName;
+    private readonly string? _directory;
+    private readonly IAmazonS3 _s3Client = null!;
+    private readonly string _bucketName = "";
 
     public FileStorageService(IConfiguration configuration)
     {
+        _directory = configuration["Storage:Directory"];
+        if (!string.IsNullOrWhiteSpace(_directory))
+        {
+            Directory.CreateDirectory(_directory);
+            return;
+        }
+        _directory = null;
         var serviceUrl = configuration["S3:ServiceUrl"]
             ?? throw new InvalidOperationException("S3:ServiceUrl is not configured.");
 
@@ -47,11 +55,24 @@ public class FileStorageService
         if (file == null || file.Length == 0)
             throw new ArgumentException("File is empty.", nameof(file));
 
-        await EnsureBucketExistsAsync(cancellationToken);
+
 
         var extension = Path.GetExtension(file.FileName);
         var storageKey = $"{Guid.NewGuid():N}{extension}";
 
+        if (_directory != null)
+        {
+            var path = Path.Combine(_directory, storageKey);
+            try
+            {
+                await using var output = File.Create(path);
+                await file.CopyToAsync(output, cancellationToken);
+                return storageKey;
+            }
+            catch { File.Delete(path); throw; }
+        }
+
+        await EnsureBucketExistsAsync(cancellationToken);
         await using var stream = file.OpenReadStream();
 
         var request = new PutObjectRequest
@@ -77,11 +98,23 @@ public class FileStorageService
         if (string.IsNullOrWhiteSpace(storageKey))
             throw new ArgumentException("Storage key is required.", nameof(storageKey));
 
+        if (_directory != null)
+        {
+            File.Delete(Path.Combine(_directory, Path.GetFileName(storageKey)));
+            return;
+        }
         await _s3Client.DeleteObjectAsync(
             _bucketName,
             storageKey,
             cancellationToken
         );
+    }
+
+    public async Task<Stream> OpenAsync(string key, CancellationToken ct)
+    {
+        if (_directory != null)
+            return File.OpenRead(Path.Combine(_directory, Path.GetFileName(key)));
+        return (await _s3Client.GetObjectAsync(_bucketName, key, ct)).ResponseStream;
     }
 
     private async Task EnsureBucketExistsAsync(
