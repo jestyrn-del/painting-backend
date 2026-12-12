@@ -133,6 +133,9 @@ namespace Engineering_backend.Migrations
 
                     b.HasIndex("FormType");
 
+                    b.HasIndex("NotifyAfter")
+                        .HasFilter("\"ArchivedAt\" IS NULL AND \"NotifyAfter\" IS NOT NULL");
+
                     b.HasIndex("Phone");
 
                     b.HasIndex("Status");

@@ -169,6 +169,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
             entity.HasIndex(request => request.FormType);
             entity.HasIndex(request => request.Status);
             entity.HasIndex(request => request.Phone);
+            entity.HasIndex(request => request.NotifyAfter)
+                .HasFilter("\"ArchivedAt\" IS NULL AND \"NotifyAfter\" IS NOT NULL");
         });
 
         // CALCULATION REQUESTS

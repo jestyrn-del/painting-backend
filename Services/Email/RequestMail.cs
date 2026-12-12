@@ -40,18 +40,23 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, ILogger<Noti
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                var to = (await db.EmailNotificationSettings.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.Id == 1, ct))?.RecipientEmail;
-                if (!string.IsNullOrWhiteSpace(to))
+                var due = db.Requests.Where(x => x.ArchivedAt == null && x.NotifyAfter <= DateTime.UtcNow);
+                var item = await due.OrderBy(x => x.NotifyAfter)
+                    .Select(x => new
+                    {
+                        x.Id, x.FormType, x.Name, x.Phone, x.Email, x.Comment,
+                        Recipient = db.EmailNotificationSettings.Where(setting => setting.Id == 1)
+                            .Select(setting => setting.RecipientEmail).FirstOrDefault()
+                    })
+                    .FirstOrDefaultAsync(ct);
+                if (item != null && !string.IsNullOrWhiteSpace(item.Recipient))
                 {
-                    var due = db.Requests.Where(x => x.ArchivedAt == null && x.NotifyAfter <= DateTime.UtcNow);
-                    var item = await due.AsNoTracking().OrderBy(x => x.NotifyAfter).FirstOrDefaultAsync(ct);
                     // Claim one item. Another worker can retry after a crash or SMTP failure.
-                    if (item != null && await due.Where(x => x.Id == item.Id)
+                    if (await due.Where(x => x.Id == item.Id)
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifyAfter, DateTime.UtcNow.AddMinutes(2)), ct) == 1)
                     {
                         var mail = scope.ServiceProvider.GetRequiredService<RequestMail>();
-                        await mail.SendAsync(to, $"Новая заявка № {item.Id}",
+                        await mail.SendAsync(item.Recipient, $"Новая заявка № {item.Id}",
                             $"Тип: {item.FormType}\nИмя: {item.Name}\nТелефон: {item.Phone}\nEmail: {item.Email}\n{item.Comment}", ct);
                         await db.Requests.Where(x => x.Id == item.Id).ExecuteUpdateAsync(s => s
                             .SetProperty(x => x.NotifyAfter, (DateTime?)null)
