@@ -38,6 +38,8 @@ const data = {
 };
 await api("/requests/callback", { ...data, privacyConsent: false }, 400);
 const ids = [];
+const newCount = async () => (await api("/requests/new-count")).count;
+const baseline = await newCount();
 for (const type of ["callback", "production-visit", "calculation"]) {
   const form = new FormData();
   for (const [k, v] of Object.entries({
@@ -55,6 +57,7 @@ for (const type of ["callback", "production-visit", "calculation"]) {
     201,
   );
   ids.push(id);
+  assert.equal(await newCount(), baseline + 1);
   const path = "/requests/" + id;
   const item = await api(path);
   if (item.email)
@@ -79,6 +82,7 @@ for (const type of ["callback", "production-visit", "calculation"]) {
     "PATCH",
   );
   assert.equal((await api(path)).status, "InProgress");
+  assert.equal(await newCount(), baseline);
   await api(path + "/archive", true, 204, "PUT");
   assert.ok(!(await api("/requests")).some((x) => x.id === id));
   assert.ok((await api("/requests?archived=true")).some((x) => x.id === id));

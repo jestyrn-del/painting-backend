@@ -21,6 +21,14 @@ public class RequestsAdminController : ControllerBase
         _dbContext = dbContext;
     }
 
+    [HttpGet("new-count")]
+    public async Task<IActionResult> NewCount(CancellationToken ct)
+    {
+        var count = await _dbContext.Requests
+            .CountAsync(x => x.ArchivedAt == null && x.Status == "New", ct);
+        return Ok(new { count });
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] bool archived,
