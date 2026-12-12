@@ -23,11 +23,13 @@ public class RequestsAdminController : ControllerBase
 
     [HttpGet]
     public async Task<IActionResult> GetAll(
+        [FromQuery] bool archived,
         CancellationToken cancellationToken
     )
     {
         var requests = await _dbContext.Requests
             .AsNoTracking()
+            .Where(x => (x.ArchivedAt != null) == archived)
             .OrderByDescending(x => x.CreatedAt)
             .Select(x => new
             {
@@ -42,6 +44,7 @@ public class RequestsAdminController : ControllerBase
                     x.CalculationDetails.Direction,
                     x.CalculationDetails.EquipmentType
                 },
+                x.ArchivedAt,
                 x.Status,
                 x.CreatedAt
             })
@@ -68,10 +71,12 @@ public class RequestsAdminController : ControllerBase
                 x.Email,
                 x.Comment,
                 x.Reply,
+                x.ReplyHtml,
                 x.NotifiedAt,
                 x.NotifyAfter,
                 x.PrivacyConsent,
                 x.AdvertisingConsent,
+                x.ArchivedAt,
                 x.Status,
                 x.CreatedAt,
                 x.UpdatedAt,
@@ -118,7 +123,30 @@ public class RequestsAdminController : ControllerBase
         return File(await storage.OpenAsync(file.StorageKey, ct), "application/octet-stream", file.FileName);
     }
 
-    public record Answer([Required, MaxLength(5000)] string Text);
+    public record ChangeStatus([Required] string Status, [Required] string Previous);
+
+    [HttpPatch("{id:guid}/status")]
+    public async Task<IActionResult> SetStatus(Guid id, ChangeStatus change, CancellationToken ct)
+    {
+        if (change.Status is not ("New" or "InProgress" or "Completed" or "Cancelled"))
+            return BadRequest();
+        var count = await _dbContext.Requests
+            .Where(x => x.Id == id && x.ArchivedAt == null && x.Status == change.Previous &&
+                x.Reply == null && x.Status != "Sending")
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, change.Status)
+                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
+        return count == 1 ? NoContent() : Conflict(new { message = "Заявка изменилась. Обновите страницу." });
+    }
+
+    [HttpPut("{id:guid}/archive")]
+    public async Task<IActionResult> Archive(Guid id, [FromBody] bool archived, CancellationToken ct)
+    {
+        var count = await _dbContext.Requests.Where(x => x.Id == id && x.Status != "Sending")
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, archived ? DateTime.UtcNow : (DateTime?)null), ct);
+        return count == 1 ? NoContent() : Conflict(new { message = "Не удалось изменить архив. Обновите страницу." });
+    }
+
+    public record Answer([Required, MaxLength(5000)] string Text, [MaxLength(60000)] string? Html = null);
 
     [HttpPost("{id:guid}/reply")]
     public async Task<IActionResult> Reply(Guid id, Answer answer, [FromServices] RequestMail mail,
@@ -127,12 +155,17 @@ public class RequestsAdminController : ControllerBase
         var query = _dbContext.Requests.Where(x => x.Id == id);
         var item = await query.AsNoTracking().SingleOrDefaultAsync(ct);
         if (item == null) return NotFound();
+        string? html;
+        try { html = ReplyMarkup.Clean(answer.Html); }
+        catch (System.Xml.XmlException) { return BadRequest(new { message = "Проверьте форматирование и ссылки." }); }
         var email = item.Email;
         var text = answer.Text.Trim();
         var status = string.IsNullOrWhiteSpace(email) ? "Called" : "Sending";
-        var changed = await query.Where(x => x.Status == "New").ExecuteUpdateAsync(s => s
+        var changed = await query.Where(x => x.ArchivedAt == null && x.Reply == null && x.Status == item.Status &&
+            (x.Status == "New" || x.Status == "InProgress")).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, status)
             .SetProperty(x => x.Reply, text)
+            .SetProperty(x => x.ReplyHtml, html)
             .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
         if (changed == 0) return Conflict(new { message = "Заявка уже обработана. Обновите страницу." });
 
@@ -140,12 +173,13 @@ public class RequestsAdminController : ControllerBase
         {
             try
             {
-                await mail.SendAsync(email, $"Ответ на заявку № {id}", text, CancellationToken.None);
+                await mail.SendAsync(email, $"Ответ на заявку № {id}", html ?? text, CancellationToken.None, html != null);
             }
             catch (Exception ex)
             {
                 log.LogError(ex, "SMTP error for {RequestId}", id);
-                await query.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "New")
+                await query.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, item.Status)
+                    .SetProperty(x => x.ReplyHtml, (string?)null)
                     .SetProperty(x => x.Reply, (string?)null));
                 return StatusCode(502, new { message = "Отправка не подтверждена. Проверьте почту перед повтором." });
             }

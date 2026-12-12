@@ -74,6 +74,9 @@ namespace Engineering_backend.Migrations
                     b.Property<bool>("AdvertisingConsent")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Comment")
                         .HasColumnType("text");
 
@@ -109,6 +112,9 @@ namespace Engineering_backend.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("Reply")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReplyHtml")
                         .HasColumnType("text");
 
                     b.Property<string>("Status")

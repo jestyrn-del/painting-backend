@@ -7,7 +7,7 @@ namespace Engineering_backend.Services.Email;
 
 public sealed class RequestMail(IConfiguration config)
 {
-    public async Task SendAsync(string recipient, string subject, string body, CancellationToken ct)
+    public async Task SendAsync(string recipient, string subject, string body, CancellationToken ct, bool html = false)
     {
         var smtp = config.GetSection("Smtp");
         using var client = new SmtpClient(smtp["Host"] ?? throw new InvalidOperationException("Set Smtp:Host"),
@@ -19,6 +19,7 @@ public sealed class RequestMail(IConfiguration config)
         {
             From = new MailAddress(smtp["From"] ?? throw new InvalidOperationException("Set Smtp:From")),
             Subject = subject,
+            IsBodyHtml = html,
             Body = body
         };
         message.To.Add(new MailAddress(recipient));
@@ -43,7 +44,7 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, ILogger<Noti
                     .FirstOrDefaultAsync(x => x.Id == 1, ct))?.RecipientEmail;
                 if (!string.IsNullOrWhiteSpace(to))
                 {
-                    var due = db.Requests.Where(x => x.NotifyAfter <= DateTime.UtcNow);
+                    var due = db.Requests.Where(x => x.ArchivedAt == null && x.NotifyAfter <= DateTime.UtcNow);
                     var item = await due.AsNoTracking().OrderBy(x => x.NotifyAfter).FirstOrDefaultAsync(ct);
                     // Claim one item. Another worker can retry after a crash or SMTP failure.
                     if (item != null && await due.Where(x => x.Id == item.Id)

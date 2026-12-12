@@ -66,7 +66,27 @@ for (const type of ["callback", "production-visit", "calculation"]) {
       ).text(),
       "sample",
     );
-  await api(path + "/reply", { text: "Проверка ответа" }, 204);
+  await api(
+    path + "/status",
+    { previous: "New", status: "InProgress" },
+    204,
+    "PATCH",
+  );
+  await api(
+    path + "/status",
+    { previous: "New", status: "Cancelled" },
+    409,
+    "PATCH",
+  );
+  assert.equal((await api(path)).status, "InProgress");
+  await api(path + "/archive", true, 204, "PUT");
+  assert.ok(!(await api("/requests")).some((x) => x.id === id));
+  assert.ok((await api("/requests?archived=true")).some((x) => x.id === id));
+  await api(path + "/reply", { text: "Архив" }, 409);
+  await api(path + "/archive", false, 204, "PUT");
+  const html = "<p><strong>Проверка ответа</strong></p>";
+  await api(path + "/reply", { text: "Проверка ответа", html }, 204);
+  assert.equal((await api(path)).replyHtml, html);
   await api(path + "/reply", { text: "Повтор" }, 409);
   const updated = await api(path);
   assert.equal(updated.status, item.email ? "Answered" : "Called");
@@ -89,6 +109,14 @@ for (let attempt = 0; attempt < 30; attempt++) {
     ids.every((id) => delivered(id, "notify@example.test")) &&
     delivered(ids[2], "client@example.test")
   ) {
+    const sent = messages.find(
+      (m) =>
+        m.Subject.includes(ids[2]) && m.To[0].Address === "client@example.test",
+    );
+    const email = await (
+      await fetch("http://127.0.0.1:8025/api/v1/message/" + sent.ID)
+    ).json();
+    assert.ok(email.HTML.includes("<strong>Проверка ответа</strong>"));
     console.log("Mailpit accepted all notifications and reply");
     process.exit(0);
   }

@@ -30,6 +30,8 @@ public class ApplicationRequest
     // Статус заявки
     public string Status { get; set; } = "New";
     public string? Reply { get; set; }
+    public string? ReplyHtml { get; set; }
+    public DateTime? ArchivedAt { get; set; }
     public DateTime? NotifyAfter { get; set; }
     public DateTime? NotifiedAt { get; set; }
 
