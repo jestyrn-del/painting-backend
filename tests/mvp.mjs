@@ -98,6 +98,10 @@ for (const type of ["callback", "production-visit", "calculation"]) {
   assert.ok((await api(path)).archivedAt);
   assert.equal((await api(path)).status, "Completed");
   await api(path + "/archive", false, 204, "PUT");
+  await api(path + "/status", { previous: "InProgress", status: "Cancelled" }, 204, "PATCH");
+  assert.ok((await api(path)).archivedAt);
+  assert.equal((await api(path)).status, "Cancelled");
+  await api(path + "/archive", false, 204, "PUT");
   const html = "<p><strong>Проверка ответа</strong></p>";
   await api(path + "/reply", { text: "Проверка ответа", html }, 204);
   assert.equal((await api(path)).replyHtml, html);

@@ -7,6 +7,12 @@ public class ApplicationUser : IdentityUser<Guid>
     // Имя пользователя
     public override string? UserName { get; set; }
 
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? DisplayName { get; set; }
+
+    public string GetDisplayName() =>
+        DisplayName ?? (UserName == Email ? Email?.Split('@')[0] : UserName) ?? string.Empty;
+
     // Активность аккаунта
     public bool IsActive { get; set; } = true;
 

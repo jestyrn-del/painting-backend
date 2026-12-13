@@ -142,7 +142,7 @@ public class RequestsAdminController : ControllerBase
             .Where(x => x.Id == id && x.ArchivedAt == null && x.Status == change.Previous &&
                 x.Reply == null && x.Status != "Sending")
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, change.Status)
-                .SetProperty(x => x.ArchivedAt, change.Status == "Completed" ? DateTime.UtcNow : (DateTime?)null)
+                .SetProperty(x => x.ArchivedAt, (change.Status == "Completed" || change.Status == "Cancelled") ? DateTime.UtcNow : (DateTime?)null)
                 .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
         return count == 1 ? NoContent() : Conflict(new { message = "Заявка изменилась. Обновите страницу." });
     }

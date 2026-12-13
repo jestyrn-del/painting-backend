@@ -93,6 +93,7 @@ public class AuthController : ControllerBase
             user_id = user.Id,
             mail = user.Email,
             username = user.UserName,
+            displayName = user.GetDisplayName(),
             role = roles,
             is_active = user.IsActive,
             created_at = user.CreatedAt,

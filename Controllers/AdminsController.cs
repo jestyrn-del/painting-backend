@@ -34,7 +34,7 @@ public class AdminsController : ControllerBase
 
     public record LocalAdmin([System.ComponentModel.DataAnnotations.EmailAddress,
         System.ComponentModel.DataAnnotations.Required] string Email,
-        [System.ComponentModel.DataAnnotations.Required] string Password);
+        [System.ComponentModel.DataAnnotations.Required] string Password, string? DisplayName = null);
 
     [HttpPost("local")]
     public async Task<IActionResult> CreateLocal(LocalAdmin input, [FromServices] ApplicationDbContext db)
@@ -43,11 +43,23 @@ public class AdminsController : ControllerBase
         return await Manage(db, async () =>
         {
             var email = input.Email.Trim();
-            var user = new ApplicationUser { Email = email, UserName = email, EmailConfirmed = true };
+            var name = input.DisplayName?.Trim();
+            if (name is { Length: 0 or > 100 })
+                return BadRequest(new { message = "Укажите имя длиной до 100 символов." });
+            var user = new ApplicationUser { Email = email, UserName = email, DisplayName = name, EmailConfirmed = true };
             var result = await _userManager.CreateAsync(user, input.Password);
             if (result.Succeeded) result = await _userManager.AddToRoleAsync(user, "Admin");
             return result.Succeeded ? NoContent() :
-                BadRequest(new { message = string.Join(" ", result.Errors.Select(e => e.Description)) });
+                BadRequest(new { message = string.Join(" ", result.Errors.Select(e => e.Code switch
+                {
+                    "DuplicateEmail" or "DuplicateUserName" => "Администратор с такой почтой уже существует.",
+                    "InvalidEmail" or "InvalidUserName" => "Укажите корректный адрес электронной почты.",
+                    "PasswordTooShort" => "В пароле должно быть не менее 8 символов.",
+                    "PasswordRequiresDigit" => "Добавьте в пароль цифру.",
+                    "PasswordRequiresLower" => "Добавьте в пароль строчную латинскую букву.",
+                    "PasswordRequiresUpper" => "Добавьте в пароль заглавную латинскую букву.",
+                    _ => "Не удалось создать администратора. Проверьте данные."
+                }).Distinct()) });
         });
     }
 
@@ -118,6 +130,7 @@ public class AdminsController : ControllerBase
                 UserId = user.Id,
                 Email = user.Email ?? string.Empty,
                 Username = user.UserName ?? string.Empty,
+                DisplayName = user.GetDisplayName(),
                 Role = string.Join(", ", roles),
                 IsActive = user.IsActive,
                 CreatedAt = user.CreatedAt,
