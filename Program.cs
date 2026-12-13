@@ -156,6 +156,48 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+if (args is ["reset-demo-password"])
+{
+    if (app.Configuration["Jwt:Issuer"] != "painting-local" ||
+        Environment.GetEnvironmentVariable("INITIAL_ADMIN_EMAIL") != "admin@example.test")
+        throw new InvalidOperationException("This command is only for the local MVP.");
+    var password = Console.ReadLine();
+    if (string.IsNullOrEmpty(password) || password != Console.ReadLine())
+    {
+        Console.Error.WriteLine("Passwords are empty or do not match.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    await using var outer = app.Services.CreateAsyncScope();
+    var strategy = outer.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+        .Database.CreateExecutionStrategy();
+    await strategy.ExecuteAsync(async () =>
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var user = await users.FindByEmailAsync("admin@example.test");
+        if (user == null || !await users.IsInRoleAsync(user, "SuperAdmin"))
+            throw new InvalidOperationException("Demo administrator not found.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var result = await users.ResetPasswordAsync(user, token, password);
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine(string.Join(Environment.NewLine, result.Errors.Select(e => e.Description)));
+            Environment.ExitCode = 1;
+            return;
+        }
+        await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTime.UtcNow));
+        await transaction.CommitAsync();
+        Console.WriteLine("Demo password updated.");
+    });
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
