@@ -83,16 +83,27 @@ for (const type of ["callback", "production-visit", "calculation"]) {
   );
   assert.equal((await api(path)).status, "InProgress");
   assert.equal(await newCount(), baseline);
+  // Let the test notification finish before archiving pauses delivery.
+  for (let attempt = 0; attempt < 30 && !(await api(path)).notifiedAt; attempt++)
+    await new Promise(resolve => setTimeout(resolve, 500));
+  assert.ok((await api(path)).notifiedAt);
   await api(path + "/archive", true, 204, "PUT");
+  assert.equal((await api(path)).status, "Cancelled");
   assert.ok(!(await api("/requests")).some((x) => x.id === id));
   assert.ok((await api("/requests?archived=true")).some((x) => x.id === id));
   await api(path + "/reply", { text: "Архив" }, 409);
+  await api(path + "/archive", false, 204, "PUT");
+  assert.equal((await api(path)).status, "InProgress");
+  await api(path + "/status", { previous: "InProgress", status: "Completed" }, 204, "PATCH");
+  assert.ok((await api(path)).archivedAt);
+  assert.equal((await api(path)).status, "Completed");
   await api(path + "/archive", false, 204, "PUT");
   const html = "<p><strong>Проверка ответа</strong></p>";
   await api(path + "/reply", { text: "Проверка ответа", html }, 204);
   assert.equal((await api(path)).replyHtml, html);
   await api(path + "/reply", { text: "Повтор" }, 409);
   const updated = await api(path);
+  assert.ok(updated.archivedAt);
   assert.equal(updated.status, item.email ? "Answered" : "Called");
   console.log(type, id, updated.status);
 }

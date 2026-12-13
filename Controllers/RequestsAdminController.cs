@@ -142,6 +142,7 @@ public class RequestsAdminController : ControllerBase
             .Where(x => x.Id == id && x.ArchivedAt == null && x.Status == change.Previous &&
                 x.Reply == null && x.Status != "Sending")
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, change.Status)
+                .SetProperty(x => x.ArchivedAt, change.Status == "Completed" ? DateTime.UtcNow : (DateTime?)null)
                 .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
         return count == 1 ? NoContent() : Conflict(new { message = "Заявка изменилась. Обновите страницу." });
     }
@@ -149,8 +150,11 @@ public class RequestsAdminController : ControllerBase
     [HttpPut("{id:guid}/archive")]
     public async Task<IActionResult> Archive(Guid id, [FromBody] bool archived, CancellationToken ct)
     {
-        var count = await _dbContext.Requests.Where(x => x.Id == id && x.Status != "Sending")
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, archived ? DateTime.UtcNow : (DateTime?)null), ct);
+        var count = await _dbContext.Requests.Where(x => x.Id == id && x.Status != "Sending" &&
+            (x.ArchivedAt == null) == archived && (archived || x.Reply == null))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, archived ? "Cancelled" : "InProgress")
+                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow)
+                .SetProperty(x => x.ArchivedAt, archived ? DateTime.UtcNow : (DateTime?)null), ct);
         return count == 1 ? NoContent() : Conflict(new { message = "Не удалось изменить архив. Обновите страницу." });
     }
 
@@ -172,6 +176,7 @@ public class RequestsAdminController : ControllerBase
         var changed = await query.Where(x => x.ArchivedAt == null && x.Reply == null && x.Status == item.Status &&
             (x.Status == "New" || x.Status == "InProgress")).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, status)
+            .SetProperty(x => x.ArchivedAt, status == "Called" ? DateTime.UtcNow : (DateTime?)null)
             .SetProperty(x => x.Reply, text)
             .SetProperty(x => x.ReplyHtml, html)
             .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
@@ -192,6 +197,7 @@ public class RequestsAdminController : ControllerBase
                 return StatusCode(502, new { message = "Отправка не подтверждена. Проверьте почту перед повтором." });
             }
             await query.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "Answered")
+                .SetProperty(x => x.ArchivedAt, DateTime.UtcNow)
                 .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
         }
         return NoContent();

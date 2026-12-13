@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Engineering_backend.Services.Auth;
 using Engineering_backend.Services.Email;
 using Engineering_backend.Services.Storage;
@@ -128,6 +129,25 @@ builder.Services
     })
     .AddJwtBearer(options =>
     {
+        // A transfer or deactivation must take effect even for an unexpired JWT.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+                var user = await users.GetUserAsync(context.Principal!);
+                if (user?.IsActive != true)
+                {
+                    context.Fail("Inactive account");
+                    return;
+                }
+                var identity = (ClaimsIdentity)context.Principal!.Identity!;
+                foreach (var role in identity.FindAll(identity.RoleClaimType).ToArray())
+                    identity.RemoveClaim(role);
+                foreach (var role in await users.GetRolesAsync(user))
+                    identity.AddClaim(new Claim(identity.RoleClaimType, role));
+            }
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -215,5 +235,14 @@ if (app.Configuration.GetValue<bool>("ApplyMigrations"))
 }
 
 await IdentitySeeder.SeedAsync(app.Services);
+
+if (args is ["seed-demo"])
+{
+    if (app.Configuration["Jwt:Issuer"] != "painting-local")
+        throw new InvalidOperationException("Only for the local MVP.");
+    await using var scope = app.Services.CreateAsyncScope();
+    await DemoRequests.Seed(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    return;
+}
 
 app.Run();

@@ -65,6 +65,10 @@ public static class IdentitySeeder
             );
         }
 
+        // The original owner may have transferred their role.
+        if ((await userManager.GetUsersInRoleAsync("SuperAdmin")).Any(u => u.IsActive))
+            return;
+
         var existingUser = await userManager.FindByEmailAsync(email);
 
         if (existingUser is not null)

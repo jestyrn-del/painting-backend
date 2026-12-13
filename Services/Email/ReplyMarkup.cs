@@ -32,6 +32,7 @@ internal static class ReplyMarkup
                 if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "mailto"))
                     throw new XmlException();
                 node.SetAttributeValue("href", uri.AbsoluteUri);
+                node.SetAttributeValue("style", "color:#F6A71A;text-decoration:underline");
             }
         }
         if (root.DescendantNodes().Any(n => n is not XElement && n.GetType() != typeof(XText)) ||

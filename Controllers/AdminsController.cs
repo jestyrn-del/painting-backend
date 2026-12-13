@@ -1,3 +1,5 @@
+using Engineering_backend.Data;
+using Microsoft.EntityFrameworkCore;
 using Engineering_backend.Models.Admins;
 using Engineering_backend.Models.Entities;
 using Engineering_backend.Services.Auth;
@@ -30,6 +32,66 @@ public class AdminsController : ControllerBase
         _configuration = configuration;
     }
 
+    public record LocalAdmin([System.ComponentModel.DataAnnotations.EmailAddress,
+        System.ComponentModel.DataAnnotations.Required] string Email,
+        [System.ComponentModel.DataAnnotations.Required] string Password);
+
+    [HttpPost("local")]
+    public async Task<IActionResult> CreateLocal(LocalAdmin input, [FromServices] ApplicationDbContext db)
+    {
+        if (_configuration["Jwt:Issuer"] != "painting-local") return NotFound();
+        return await Manage(db, async () =>
+        {
+            var email = input.Email.Trim();
+            var user = new ApplicationUser { Email = email, UserName = email, EmailConfirmed = true };
+            var result = await _userManager.CreateAsync(user, input.Password);
+            if (result.Succeeded) result = await _userManager.AddToRoleAsync(user, "Admin");
+            return result.Succeeded ? NoContent() :
+                BadRequest(new { message = string.Join(" ", result.Errors.Select(e => e.Description)) });
+        });
+    }
+
+    [HttpPost("{id:guid}/transfer")]
+    public Task<IActionResult> Transfer(Guid id, [FromServices] ApplicationDbContext db) =>
+        Manage(db, async () =>
+        {
+            var owner = (await _userManager.GetUserAsync(User))!;
+            var next = await _userManager.FindByIdAsync(id.ToString());
+            if (next?.IsActive != true || next.Id == owner.Id || !next.EmailConfirmed ||
+                !await _userManager.HasPasswordAsync(next) || !await _userManager.IsInRoleAsync(next, "Admin"))
+                return BadRequest(new { message = "Выберите активного администратора с подтверждённой почтой и паролем." });
+
+            if (!await _userManager.IsInRoleAsync(owner, "Admin") &&
+                !(await _userManager.AddToRoleAsync(owner, "Admin")).Succeeded) return Conflict();
+            if (!(await _userManager.RemoveFromRoleAsync(owner, "SuperAdmin")).Succeeded ||
+                !(await _userManager.AddToRoleAsync(next, "SuperAdmin")).Succeeded) return Conflict();
+            return NoContent();
+        });
+
+    [HttpDelete("{id:guid}")]
+    public Task<IActionResult> Remove(Guid id, [FromServices] ApplicationDbContext db) =>
+        Manage(db, async () =>
+        {
+            var user = await _userManager.FindByIdAsync(id.ToString());
+            if (user?.IsActive != true || await _userManager.IsInRoleAsync(user, "SuperAdmin") ||
+                !await _userManager.IsInRoleAsync(user, "Admin")) return BadRequest();
+            user.IsActive = false;
+            return (await _userManager.UpdateAsync(user)).Succeeded ? NoContent() : Conflict();
+        });
+
+    private Task<IActionResult> Manage(ApplicationDbContext db, Func<Task<IActionResult>> action) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"AspNetUserRoles\" IN SHARE ROW EXCLUSIVE MODE");
+            var actor = await _userManager.GetUserAsync(User);
+            if (actor?.IsActive != true || !await _userManager.IsInRoleAsync(actor, "SuperAdmin"))
+                return (IActionResult)Forbid();
+            var result = await action();
+            if (result is NoContentResult) await transaction.CommitAsync();
+            return result;
+        });
 
     // GET: api/users
     [HttpGet]
@@ -40,6 +102,7 @@ public class AdminsController : ControllerBase
 
         var users = admins
             .Concat(superAdmins)
+            .Where(user => user.IsActive)
             .DistinctBy(user => user.Id)
             .OrderByDescending(user => user.CreatedAt)
             .ToList();
