@@ -107,40 +107,22 @@ public class AdminsController : ControllerBase
 
     // GET: api/users
     [HttpGet]
-    public async Task<IActionResult> GetAdmins()
+    public async Task<IActionResult> GetAdmins([FromServices] ApplicationDbContext db, CancellationToken ct)
     {
-        var admins = await _userManager.GetUsersInRoleAsync("Admin");
-        var superAdmins = await _userManager.GetUsersInRoleAsync("SuperAdmin");
-
-        var users = admins
-            .Concat(superAdmins)
-            .Where(user => user.IsActive)
-            .DistinctBy(user => user.Id)
-            .OrderByDescending(user => user.CreatedAt)
-            .ToList();
-
-        var response = new List<AdminResponse>();
-
-        foreach (var user in users)
-        {
-            var roles = await _userManager.GetRolesAsync(user);
-
-            response.Add(new AdminResponse
+        var users = await CurrentAdmin.Active(db).ToListAsync(ct);
+        return Ok(users.Where(u => u.Roles.Any(role => role is "Admin" or "SuperAdmin"))
+            .Select(user => new AdminResponse
             {
                 UserId = user.Id,
                 Email = user.Email ?? string.Empty,
                 Username = user.UserName ?? string.Empty,
-                DisplayName = user.GetDisplayName(),
-                Role = string.Join(", ", roles),
-                IsActive = user.IsActive,
+                DisplayName = user.Name,
+                Role = string.Join(", ", user.Roles),
+                IsActive = true,
                 CreatedAt = user.CreatedAt,
                 LastLogin = user.LastLogin
-            });
-        }
-
-        return Ok(response);
+            }));
     }
-
 
     // POST: api/users
     [HttpPost]

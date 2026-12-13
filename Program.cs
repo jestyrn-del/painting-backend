@@ -134,17 +134,23 @@ builder.Services
         {
             OnTokenValidated = async context =>
             {
-                var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
-                var user = await users.GetUserAsync(context.Principal!);
-                if (user?.IsActive != true)
+                if (!Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+                {
+                    context.Fail("Invalid account");
+                    return;
+                }
+                var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                var user = await CurrentAdmin.Active(db, id).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (user is null)
                 {
                     context.Fail("Inactive account");
                     return;
                 }
+                context.HttpContext.Features.Set(user);
                 var identity = (ClaimsIdentity)context.Principal!.Identity!;
                 foreach (var role in identity.FindAll(identity.RoleClaimType).ToArray())
                     identity.RemoveClaim(role);
-                foreach (var role in await users.GetRolesAsync(user))
+                foreach (var role in user.Roles)
                     identity.AddClaim(new Claim(identity.RoleClaimType, role));
             }
         };

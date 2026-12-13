@@ -2,10 +2,7 @@ using Engineering_backend.Models.Admins;
 using Engineering_backend.Models.Auth;
 using Engineering_backend.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
-using Engineering_backend.Models.Entities;
 
 
 namespace Engineering_backend.Controllers;
@@ -15,14 +12,10 @@ namespace Engineering_backend.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly AuthService _authService;
-    private readonly UserManager<ApplicationUser> _userManager;
-
-    public AuthController(AuthService authService, UserManager<ApplicationUser> userManager)
+    public AuthController(AuthService authService)
     {
         _authService = authService;
-        _userManager = userManager;
     }
-
 
     // POST /api/auth/login
     [HttpPost("login")]
@@ -69,33 +62,19 @@ public class AuthController : ControllerBase
     [HttpGet("me")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Me()
+    public IActionResult Me()
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-        if (string.IsNullOrEmpty(userId) ||
-            !Guid.TryParse(userId, out var parsedUserId))
-        {
-            return Unauthorized();
-        }
-
-        var user = await _userManager.FindByIdAsync(parsedUserId.ToString());
-
-        if (user is null || !user.IsActive)
-        {
-            return Unauthorized();
-        }
-
-        var roles = await _userManager.GetRolesAsync(user);
+        var user = HttpContext.Features.Get<CurrentAdmin>();
+        if (user is null) return Unauthorized();
 
         return Ok(new
         {
             user_id = user.Id,
             mail = user.Email,
             username = user.UserName,
-            displayName = user.GetDisplayName(),
-            role = roles,
-            is_active = user.IsActive,
+            displayName = user.Name,
+            role = user.Roles,
+            is_active = true,
             created_at = user.CreatedAt,
             last_login = user.LastLogin
         });

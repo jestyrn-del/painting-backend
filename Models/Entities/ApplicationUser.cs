@@ -10,9 +10,6 @@ public class ApplicationUser : IdentityUser<Guid>
     [System.ComponentModel.DataAnnotations.MaxLength(100)]
     public string? DisplayName { get; set; }
 
-    public string GetDisplayName() =>
-        DisplayName ?? (UserName == Email ? Email?.Split('@')[0] : UserName) ?? string.Empty;
-
     // Активность аккаунта
     public bool IsActive { get; set; } = true;
 
